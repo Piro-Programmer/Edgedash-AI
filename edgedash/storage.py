@@ -14,7 +14,7 @@ import re
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Generator, Any
+from typing import Any, Generator, Sequence
 from dotenv import load_dotenv
 
 # Load the repo's own .env explicitly. A bare load_dotenv() walks up from the
@@ -355,16 +355,38 @@ def upsert_listings(path: str, rows: list[dict[str, Any]]) -> int:
     return after - before
 
 
-def count_unscored(path: str) -> int:
-    sql = "SELECT COUNT(*) FROM listings WHERE fit_score IS NULL"
-    with _connect(path) as conn:
-        return conn.execute(sql).fetchval(0)
+def _active_where(
+    sources: Sequence[str] | None, since: str | None
+) -> tuple[str, list[Any]]:
+    """SQL to append to a WHERE clause, plus its parameters.
+
+    Both filters are optional; see edgedash.active for what callers pass.
+    """
+    sql, params = "", []
+    if sources is not None:
+        marks = ",".join("?" * len(sources)) or "NULL"
+        sql += f" AND source IN ({marks})"
+        params.extend(sources)
+    if since is not None:
+        sql += " AND COALESCE(posted_at, fetched_at) >= ?"
+        params.append(since)
+    return sql, params
 
 
-def last_fetch_time(path: str) -> str | None:
-    sql = "SELECT MAX(fetched_at) FROM listings"
+def count_unscored(
+    path: str, sources: Sequence[str] | None = None, since: str | None = None
+) -> int:
+    where, params = _active_where(sources, since)
+    sql = f"SELECT COUNT(*) FROM listings WHERE fit_score IS NULL{where}"
     with _connect(path) as conn:
-        return conn.execute(sql).fetchval()
+        return conn.execute(sql, params).fetchval(0)
+
+
+def last_fetch_time(path: str, sources: Sequence[str] | None = None) -> str | None:
+    where, params = _active_where(sources, None)
+    sql = f"SELECT MAX(fetched_at) FROM listings WHERE 1 = 1{where}"
+    with _connect(path) as conn:
+        return conn.execute(sql, params).fetchval()
 
 
 def log_cycle(
@@ -390,45 +412,51 @@ def get_listings(
     path: str,
     limit: int = 100,
     min_score: int | None = None,
+    sources: Sequence[str] | None = None,
+    since: str | None = None,
 ) -> list[dict[str, Any]]:
+    where, extra = _active_where(sources, since)
     if min_score is not None:
-        sql = """
+        sql = f"""
             SELECT * FROM listings
-            WHERE fit_score >= ?
+            WHERE fit_score >= ?{where}
             ORDER BY fit_score DESC
             LIMIT ?
         """
-        params: tuple = (min_score, limit)
+        params: list = [min_score, *extra, limit]
     else:
         # Postgres sorts NULLs FIRST on DESC while SQLite sorts them last, so
         # an unqualified ORDER BY would fill the whole limit with unscored
         # rows on the hosted backend. The IS NULL key makes it portable.
         sql = (
-            "SELECT * FROM listings "
+            f"SELECT * FROM listings WHERE 1 = 1{where} "
             "ORDER BY (fit_score IS NULL), fit_score DESC "
             "LIMIT ?"
         )
-        params = (limit,)
+        params = [*extra, limit]
 
     with _connect(path) as conn:
         rows = conn.execute(sql, params).fetchall()
     return rows
 
 
-def get_companies_hiring(path: str, days: int) -> list[dict[str, Any]]:
+def get_companies_hiring(
+    path: str, days: int, sources: Sequence[str] | None = None
+) -> list[dict[str, Any]]:
+    where, extra = _active_where(sources, None)
     # posted_at is stored as an ISO-8601 UTC string, so the cutoff is computed
     # in Python and compared lexicographically. SQLite's datetime('now', ...)
     # has no Postgres equivalent, and casting TEXT to timestamptz there fails
     # with "operator does not exist: text >= timestamp with time zone".
-    sql = """
+    sql = f"""
         SELECT company, COUNT(*) as count
         FROM listings
-        WHERE posted_at >= ?
+        WHERE posted_at >= ?{where}
         GROUP BY company
         ORDER BY count DESC
     """
     with _connect(path) as conn:
-        rows = conn.execute(sql, (_days_ago_iso(days),)).fetchall()
+        rows = conn.execute(sql, [_days_ago_iso(days), *extra]).fetchall()
     return rows
 
 
@@ -450,15 +478,26 @@ def write_score(
         conn.execute(sql, (score, reason, _utcnow(), listing_id))
 
 
-def get_unscored_listings(path: str, limit: int) -> list[dict[str, Any]]:
-    sql = """
+def get_unscored_listings(
+    path: str,
+    limit: int,
+    sources: Sequence[str] | None = None,
+    since: str | None = None,
+) -> list[dict[str, Any]]:
+    """Unscored listings, newest first.
+
+    Oldest-first meant that once more listings arrived per day than were
+    scored, the dashboard only ever showed months-old jobs.
+    """
+    where, extra = _active_where(sources, since)
+    sql = f"""
         SELECT * FROM listings
-        WHERE fit_score IS NULL
-        ORDER BY fetched_at ASC
+        WHERE fit_score IS NULL{where}
+        ORDER BY COALESCE(posted_at, fetched_at) DESC
         LIMIT ?
     """
     with _connect(path) as conn:
-        rows = conn.execute(sql, (limit,)).fetchall()
+        rows = conn.execute(sql, [*extra, limit]).fetchall()
     return rows
 
 
@@ -494,12 +533,15 @@ def set_extraction_cache(
         conn.execute(sql, (description_hash, json.dumps(result), _utcnow()))
 
 
-def get_scored_listings_with_cache(path: str) -> list[dict[str, Any]]:
+def get_scored_listings_with_cache(
+    path: str, sources: Sequence[str] | None = None, since: str | None = None
+) -> list[dict[str, Any]]:
     import hashlib as _hashlib
 
-    scored_sql = "SELECT * FROM listings WHERE fit_score IS NOT NULL"
+    where, extra = _active_where(sources, since)
+    scored_sql = f"SELECT * FROM listings WHERE fit_score IS NOT NULL{where}"
     with _connect(path) as conn:
-        listing_rows = conn.execute(scored_sql).fetchall()
+        listing_rows = conn.execute(scored_sql, extra).fetchall()
 
     listings = [dict(r) for r in listing_rows]
     if not listings:
@@ -710,17 +752,21 @@ def get_recent_cycles(path: str, limit: int = 30) -> list[dict[str, Any]]:
     return rows
 
 
-def get_listing_counts(path: str) -> dict[str, Any]:
-    sql = """
+def get_listing_counts(
+    path: str, sources: Sequence[str] | None = None, since: str | None = None
+) -> dict[str, Any]:
+    where, extra = _active_where(sources, since)
+    sql = f"""
         SELECT 
             COUNT(*) as total,
             SUM(CASE WHEN fit_score IS NOT NULL THEN 1 ELSE 0 END) as scored,
             SUM(CASE WHEN fit_score IS NULL THEN 1 ELSE 0 END) as unscored,
             MAX(posted_at) as newest_listing
         FROM listings
+        WHERE 1 = 1{where}
     """
     with _connect(path) as conn:
-        row = conn.execute(sql).fetchone()
+        row = conn.execute(sql, extra).fetchone()
     return dict(row) if row else {}
 
 
@@ -938,7 +984,9 @@ def remove_tracked(path: str, user_id: str, listing_id: str) -> None:
         )
 
 
-def get_listings_with_facts(path: str) -> list[dict[str, Any]]:
+def get_listings_with_facts(
+    path: str, sources: Sequence[str] | None = None, since: str | None = None
+) -> list[dict[str, Any]]:
     """Every listing whose facts are already extracted, with facts attached.
 
     Unlike get_scored_listings_with_cache this does not require a global
@@ -947,6 +995,7 @@ def get_listings_with_facts(path: str) -> list[dict[str, Any]]:
     """
     # listings stores no description hash, so the join happens in Python using
     # the same sha256 key the extractor writes (see get_scored_listings_with_cache).
+    where, extra = _active_where(sources, since)
     with _connect(path) as conn:
         cache_rows = conn.execute(
             "SELECT description_hash, result_json FROM extraction_cache"
@@ -955,7 +1004,8 @@ def get_listings_with_facts(path: str) -> list[dict[str, Any]]:
             return []
         listing_rows = conn.execute(
             "SELECT id, title, company, location, url, description, source, "
-            "posted_at, fetched_at FROM listings WHERE description IS NOT NULL"
+            f"posted_at, fetched_at FROM listings WHERE description IS NOT NULL{where}",
+            extra,
         ).fetchall()
 
     cache = {r["description_hash"]: r["result_json"] for r in cache_rows}

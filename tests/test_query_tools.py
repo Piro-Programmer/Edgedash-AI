@@ -22,7 +22,7 @@ def test_companies_hiring_clamping(tmp_path):
     # We will patch storage.get_companies_hiring to observe what `days` is passed.
     observed_days = None
     
-    def fake_get_companies(path, days):
+    def fake_get_companies(path, days, sources=None):
         nonlocal observed_days
         observed_days = days
         return [{"company": "Test", "count": 5}]
@@ -74,7 +74,7 @@ def test_best_matches_clamping(tmp_path):
     storage.log_cycle(db, "Orchestrator", "2026-08-01T00:00:00", "2026-08-01T00:01:00", 0, "complete", "")
     
     observed_n = None
-    def fake_get_listings(path, limit, min_score=None):
+    def fake_get_listings(path, limit, min_score=None, sources=None, since=None):
         nonlocal observed_n
         observed_n = limit
         return []
@@ -153,7 +153,7 @@ def test_listing_count_shape(tmp_path):
     storage.init_db(db)
     storage.log_cycle(db, "Orchestrator", "2026-08-01T00:00:00", "2026-08-01T00:01:00", 0, "complete", "")
     
-    def fake_counts(path):
+    def fake_counts(path, sources=None, since=None):
         return {"total": 100, "scored": 50, "unscored": 50, "newest_listing": "2026-08-01T00:00:00"}
         
     original = storage.get_listing_counts

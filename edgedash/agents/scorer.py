@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 import edgedash.storage as storage
 from edgedash.agents.base import AgentResult
 from edgedash.agents.extractor import extract
+from edgedash.active import active_filter
 from edgedash.config import Config
 from edgedash.llm import LLMError
 from edgedash.scoring import score_listing
@@ -58,10 +59,10 @@ class Scorer:
         )
 
         # Pull a few spare candidates so one listing that keeps failing does
-        # not block the queue: with batch_size=1 the oldest unscored listing
+        # not block the queue: with batch_size=1 the first unscored listing
         # was retried (and failed) every cycle while nothing else got scored.
         batch = storage.get_unscored_listings(
-            storage_path, batch_size + _SPARE_CANDIDATES
+            storage_path, batch_size + _SPARE_CANDIDATES, **active_filter(config)
         )
 
         if not batch:

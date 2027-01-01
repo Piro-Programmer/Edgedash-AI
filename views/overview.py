@@ -20,6 +20,7 @@ import pandas as pd
 import streamlit as st
 
 import edgedash.storage as storage
+from edgedash.active import active_filter
 from edgedash.ui import bootstrap, panel_error as _panel_error
 
 REPO_URL = "https://github.com/Piro-Programmer/Edgedash-AI"
@@ -38,6 +39,8 @@ FAILING_STATUSES: tuple[str, ...] = getattr(
 
 cfg = bootstrap()
 DB = cfg.db_path
+# Only jobs from enabled sources, posted within listing_max_age_days.
+ACTIVE = active_filter(cfg)
 
 # ---------------------------------------------------------------------------
 # Cached read functions
@@ -56,7 +59,7 @@ def _get_recent_cycles(limit: int = 30):
 
 @st.cache_data(ttl=5)
 def _get_listings(limit: int = 10, min_score: int = 0):
-    return storage.get_listings(DB, limit=limit, min_score=min_score)
+    return storage.get_listings(DB, limit=limit, min_score=min_score, **ACTIVE)
 
 @st.cache_data(ttl=5)
 def _get_latest_snapshot():
@@ -64,13 +67,13 @@ def _get_latest_snapshot():
 
 @st.cache_data(ttl=5)
 def _count_all_listings() -> tuple[int, int]:
-    """Return (total, scored).
+    """Return (total, scored) for the active listings.
 
     Goes through the storage API rather than raw SQL: the cursor wrapper
     returns mappings, so the old conn.execute(...).fetchone()[0] raised
     KeyError(0) and the surrounding except silently reported zero listings.
     """
-    counts = storage.get_listing_counts(DB)
+    counts = storage.get_listing_counts(DB, **ACTIVE)
     return int(counts.get("total") or 0), int(counts.get("scored") or 0)
 
 # ---------------------------------------------------------------------------
@@ -127,8 +130,9 @@ elif latest_verdict_at:
     cycle_ts = str(latest_verdict_at)[:19].replace("T", " ")
 
 col1.metric("Last successful cycle", cycle_ts)
-col2.metric("Total listings", str(total_listings))
-col3.metric("Total scored", str(scored_listings))
+col2.metric("Recent jobs", str(total_listings),
+            help=f"Posted in the last {cfg.listing_max_age_days} days.")
+col3.metric("Scored so far", str(scored_listings))
 # "no cycles yet" reads as a state; "none" reads as a missing value.
 col4.metric("Current verdict", latest_verdict_status or "no cycles yet")
 
@@ -300,11 +304,16 @@ except Exception as exc:
 # ---------------------------------------------------------------------------
 if not hide_panels:
     st.markdown("<br/><br/>", unsafe_allow_html=True)
-    left, right = st.columns(2)
+    # Stacked, not side by side: in half a page the Posted and Apply columns
+    # were cut off.
+    listings_panel, gaps_panel = st.container(), st.container()
 
-    with left:
+    with listings_panel:
         st.write("**🏆 Top 10 Listings**")
-        st.caption(f"Listings scoring ≥ {cfg.min_fit_score} (min_fit_score in config.yaml).")
+        st.caption(
+            f"{cfg.target_city} · posted in the last {cfg.listing_max_age_days} days · "
+            f"scoring ≥ {cfg.min_fit_score}."
+        )
         try:
             # Honour the configured threshold — the previous build hardcoded 0,
             # so min_fit_score in config.yaml had no effect on the dashboard.
@@ -314,6 +323,11 @@ if not hide_panels:
                     "Score": row["fit_score"],
                     "Title": (row.get("title") or "—")[:50],
                     "Company": (row.get("company") or "—")[:30],
+                    "Location": (row.get("location") or "—")[:40],
+                    "Posted": pd.to_datetime(
+                        row.get("posted_at") or row.get("fetched_at"), utc=True, errors="coerce"
+                    ),
+                    "Apply": row.get("url"),
                     "Reason": (row.get("fit_reason") or "—")[:60],
                 }
                 for row in top_listings
@@ -324,6 +338,10 @@ if not hide_panels:
                     pd.DataFrame(rows_data),
                     width="stretch",
                     hide_index=True,
+                    column_config={
+                        "Posted": st.column_config.DatetimeColumn("Posted", format="MMM D"),
+                        "Apply": st.column_config.LinkColumn("Apply", display_text="Open ↗"),
+                    },
                 )
             elif scored_listings:
                 st.caption(
@@ -331,11 +349,15 @@ if not hide_panels:
                     f"the min_fit_score of {cfg.min_fit_score}."
                 )
             else:
-                st.caption("No scored listings yet.")
+                st.caption(
+                    "No recent jobs scored yet. The daily cycle scores the newest ones first."
+                )
         except Exception as exc:
             _panel_error("Listings panel", exc)
+        # Himalayas asks for a visible link wherever its jobs are shown.
+        st.caption("Jobs from company career pages and [Himalayas](https://himalayas.app).")
 
-    with right:
+    with gaps_panel:
         st.write("**📊 Top 10 Skill Gaps**")
         try:
             gaps = _get_latest_snapshot()

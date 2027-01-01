@@ -2,7 +2,9 @@
 # Edit these values to match your profile and job search preferences.
 
 target_role: 'Software Developer'
-target_city: 'bangalore'
+# A city or a whole country: 'India' matches every Indian city and remote jobs
+# open to India.
+target_city: 'India'
 
 keywords:
   - 'security'
@@ -31,8 +33,69 @@ db_path: 'edgedash.db'
 min_fit_score: 60
 
 # Which job sources to run. Each name must match a @register-ed Source class.
+# 'arbeitnow' is also available; it lists mostly European jobs.
 sources:
-  - 'arbeitnow'
+  - 'greenhouse'
+  - 'lever'
+  - 'ashby'
+  - 'himalayas'
+
+# Employers read directly from their own public careers feed.
+# Format:  board name in the careers page URL: 'Name shown in the app'
+#   greenhouse -> boards.greenhouse.io/<board>
+#   lever      -> jobs.lever.co/<board>
+#   ashby      -> jobs.ashbyhq.com/<board>
+company_feeds:
+  greenhouse:
+    razorpaysoftwareprivatelimited: 'Razorpay'
+    groww: 'Groww'
+    inmobi: 'InMobi'
+    druva: 'Druva'
+    mongodb: 'MongoDB'
+    okta: 'Okta'
+    zscaler: 'Zscaler'
+    purestorage: 'Pure Storage'
+    rubrik: 'Rubrik'
+    databricks: 'Databricks'
+    stripe: 'Stripe'
+    gitlab: 'GitLab'
+    twilio: 'Twilio'
+    elastic: 'Elastic'
+    newrelic: 'New Relic'
+    toast: 'Toast'
+    turing: 'Turing'
+    commvault: 'Commvault'
+    netskope: 'Netskope'
+    gleanwork: 'Glean'
+    harnessinc: 'Harness'
+    sumologic: 'Sumo Logic'
+    celonis: 'Celonis'
+    fivetran: 'Fivetran'
+    towerresearchcapital: 'Tower Research Capital'
+  lever:
+    paytm: 'Paytm'
+    meesho: 'Meesho'
+    cred: 'CRED'
+    gohighlevel: 'HighLevel'
+    hevodata: 'Hevo Data'
+    zeta: 'Zeta'
+    fampay: 'FamPay'
+    mindtickle: 'Mindtickle'
+    nium: 'Nium'
+    jumpcloud: 'JumpCloud'
+    egen: 'Egen'
+  ashby:
+    sarvam: 'Sarvam AI'
+    atlan: 'Atlan'
+    signoz: 'SigNoz'
+    plane: 'Plane'
+    ema: 'Ema'
+    snowflake: 'Snowflake'
+    airwallex: 'Airwallex'
+    openai: 'OpenAI'
+
+# Jobs posted longer ago than this are neither scored nor shown.
+listing_max_age_days: 30
 
 # Set to true to use MockFetcher instead of the real Fetcher (offline dev mode).
 use_mock_fetcher: false
@@ -45,16 +108,16 @@ llm_model: 'gemini-3.5-flash'
 
 # ── SCORING ──────────────────────────────────────────────────────────────────
 # Max listings scored per cycle (rule 21 — cost/rate-limit guard).
-llm_batch_size: 1
+llm_batch_size: 10
 
 # ── SCHEDULING ───────────────────────────────────────────────────────────────
 # How many hours must pass before the Fetcher runs again.
 fetch_interval_hours: 6
-# Hard cap on pages and listings fetched in one cycle.
-fetch_max_pages: 5
+# Hard cap on pages per search and on new listings stored in one cycle.
+fetch_max_pages: 3
 fetch_max_listings: 200
 # Hard cap on seconds the Scorer and GapAnalyzer may run.
-score_max_seconds: 300
+score_max_seconds: 600
 analyse_max_seconds: 60
 
 # ── VERIFICATION ─────────────────────────────────────────────────────────────
@@ -69,7 +132,7 @@ max_data_age_days: 3 # Catches stale data
 # Scoring weights — must sum to 1.0. Tune these without touching code.
 # skill_match:   fraction of required skills present in my_skills profile.
 # seniority_fit: how close the listing's seniority is to target_seniority.
-# location_fit:  remote-ok / city match / unknown / elsewhere.
+# location_fit:  in the target place, or remote and open to it / unknown / elsewhere.
 # recency:       how recently the listing was posted (decays over 30 days).
 target_seniority: 'mid'
 weight_skill_match: 0.45

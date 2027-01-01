@@ -17,6 +17,7 @@ import streamlit as st
 
 import edgedash.storage as storage
 from edgedash import auth, personal
+from edgedash.active import active_filter
 from edgedash.config import Config, load_config
 
 
@@ -162,9 +163,11 @@ def require_user(db_path: str) -> dict[str, str]:
 # ---------------------------------------------------------------------------
 
 @st.cache_data(ttl=300, show_spinner=False)
-def listings_with_facts(db_path: str) -> list[dict[str, Any]]:
+def listings_with_facts(
+    db_path: str, sources: tuple[str, ...] | None = None, since: str | None = None
+) -> list[dict[str, Any]]:
     """Shared across users: listings + extracted facts (no user data)."""
-    return storage.get_listings_with_facts(db_path)
+    return storage.get_listings_with_facts(db_path, sources=sources, since=since)
 
 
 def load_profile(cfg: Config, user_id: str) -> tuple[dict[str, Any], bool]:
@@ -182,7 +185,8 @@ def _scored_for(db_path: str, user_id: str, profile_version: str,
     # are excluded from hashing. Saving the profile bumps updated_at, which
     # invalidates this entry immediately.
     user_cfg = personal.profile_to_config(_profile, _cfg)
-    return personal.score_for_user(listings_with_facts(db_path), user_cfg)
+    active = listings_with_facts(db_path, **active_filter(_cfg))
+    return personal.score_for_user(active, user_cfg)
 
 
 def scored_for_user(cfg: Config, user_id: str, profile: dict[str, Any]) -> list[dict[str, Any]]:

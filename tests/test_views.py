@@ -43,7 +43,8 @@ def base_env(tmp_path, monkeypatch):
     db = str(tmp_path / "views.db")
     _seed(db)
     cfg = Config(target_role="Engineer", target_city="Berlin", keywords=[],
-                 my_skills=["python"], experience_years=2, db_path=db, min_fit_score=0)
+                 my_skills=["python"], experience_years=2, db_path=db, min_fit_score=0,
+                 sources=["t"])
     monkeypatch.setattr(ui, "bootstrap", lambda: cfg)
     ui.listings_with_facts.clear()
     ui._scored_for.clear()
