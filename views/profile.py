@@ -1,7 +1,7 @@
 """
 views/profile.py — the signed-in user's matching profile (also onboarding).
 
-Everything here feeds edgedash.personal: skills, seniority, city and the
+Everything here feeds edgedash.personal: skills, seniority, place and the
 four scoring weights. Saving bumps updated_at, which invalidates the user's
 cached scores so the dashboard reflects the change on the next view.
 """
@@ -56,8 +56,9 @@ with st.form("profile_form"):
     c1, c2, c3 = st.columns(3)
     target_role = c1.text_input("Target role", value=profile.get("target_role") or "")
     target_city = c2.text_input(
-        "City", value=profile.get("target_city") or "",
-        help="Listings in this city score full marks on location. Remote listings always do.",
+        "City or country", value=profile.get("target_city") or "",
+        help="For example Pune, or India for anywhere in the country. Jobs there score full "
+             "marks on location, and so do remote jobs open to it.",
     )
     target_seniority = c3.selectbox(
         "Seniority", personal.SENIORITY_LEVELS,

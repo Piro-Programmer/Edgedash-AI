@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from edgedash.config import Config
+from edgedash.places import matches_place, remote_open_to
 
 # ---------------------------------------------------------------------------
 # Seniority band order — used for distance calculation
@@ -105,26 +106,25 @@ def _score_seniority(facts: dict, target: str) -> float:
 
 
 def _score_location(listing: dict, facts: dict, target_city: str) -> float:
-    """Remote-ok / city-match / unknown / elsewhere."""
+    """In the target place / remote and open to it / unknown / elsewhere."""
     remote_ok: bool | None = facts.get("remote_ok")
+    location: str = listing.get("location") or ""
+
+    if matches_place(location, target_city):
+        return 1.0
 
     if remote_ok is True:
-        return 1.0
-
-    location: str = (listing.get("location") or "").lower()
-    city_lower = target_city.lower()
-
-    if city_lower and city_lower in location:
-        return 1.0
+        # "Remote" on a Berlin listing usually means remote within Germany.
+        return 1.0 if remote_open_to(location, target_city) else 0.5
 
     if remote_ok is None and not location:
         return 0.5   # nothing stated at all → neutral
 
     if remote_ok is None:
-        # Location present but city doesn't match and remote not stated.
+        # Location present but it isn't the target and remote not stated.
         return 0.5
 
-    # remote_ok is False and city doesn't match → clearly elsewhere.
+    # remote_ok is False and the place doesn't match → clearly elsewhere.
     return 0.1
 
 
@@ -252,6 +252,8 @@ def build_reason(
             parts.append("remote")
         else:
             parts.append(f"in {config.target_city}")
+    elif loc_score >= 0.5 and facts.get("remote_ok") is True:
+        parts.append(f"remote, may not be open to {config.target_city}")
     elif loc_score >= 0.5:
         parts.append("location unclear")
     else:

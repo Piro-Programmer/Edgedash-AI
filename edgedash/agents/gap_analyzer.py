@@ -33,6 +33,7 @@ from typing import Any
 
 import edgedash.storage as storage
 from edgedash.agents.base import AgentResult
+from edgedash.active import active_filter
 from edgedash.config import Config
 from edgedash.skills import canonical
 
@@ -59,7 +60,7 @@ class GapAnalyzer:
         deadline = time.monotonic() + max_seconds if max_seconds else None
 
         t0 = time.monotonic()
-        listings = storage.get_scored_listings_with_cache(storage_path)
+        listings = storage.get_scored_listings_with_cache(storage_path, **active_filter(config))
 
         if deadline and time.monotonic() > deadline:
             return AgentResult(

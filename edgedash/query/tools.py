@@ -12,6 +12,8 @@ import functools
 from typing import Any, Callable
 
 from edgedash import storage
+from edgedash.active import active_filter, active_sources
+from edgedash.config import load_config
 
 # ---------------------------------------------------------------------------
 # Tool Registry
@@ -69,7 +71,9 @@ def companies_hiring(db_path: str, days: int = 7) -> tuple[list[dict], str]:
     if not passing:
         return [], "No verified cycle data available."
         
-    results = storage.get_companies_hiring(db_path, days)
+    results = storage.get_companies_hiring(
+        db_path, days, sources=active_sources(load_config())
+    )
     
     total_companies = len(results)
     total_listings = sum(r["count"] for r in results)
@@ -97,7 +101,7 @@ def best_matches(db_path: str, n: int = 10) -> tuple[list[dict], str]:
     if not passing:
         return [], "No verified cycle data available."
         
-    listings = storage.get_listings(db_path, limit=n)
+    listings = storage.get_listings(db_path, limit=n, **active_filter(load_config()))
     results = [
         {
             "score": l.get("fit_score"),
@@ -238,7 +242,7 @@ def listing_count(db_path: str) -> tuple[list[dict], str]:
     if not passing:
         return [], "No verified cycle data available."
         
-    counts = storage.get_listing_counts(db_path)
+    counts = storage.get_listing_counts(db_path, **active_filter(load_config()))
     summary = f"Total listings: {counts.get('total', 0)}, Scored: {counts.get('scored', 0)}."
     return [counts], summary
 

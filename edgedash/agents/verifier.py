@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 
 import edgedash.storage as storage
 from edgedash.agents.base import AgentResult
+from edgedash.active import active_filter
 from edgedash.config import Config
 from edgedash.planning import StopConditions
 from edgedash.verification import run_all_checks
@@ -28,14 +29,15 @@ class Verifier:
         stop_conditions: StopConditions | None = None,
     ) -> AgentResult:
         now = datetime.now(timezone.utc)
+        active = active_filter(config, now)
 
         # ── Gather data (read-only) ──────────────────────────────────────
         # 1. Scores from all scored listings
-        scored = storage.get_listings(storage_path, limit=10_000, min_score=0)
+        scored = storage.get_listings(storage_path, limit=10_000, min_score=0, **active)
         scores = [row["fit_score"] for row in scored if row.get("fit_score") is not None]
 
         # 2. Extracted facts from cache
-        listings_with_facts = storage.get_scored_listings_with_cache(storage_path)
+        listings_with_facts = storage.get_scored_listings_with_cache(storage_path, **active)
         facts_list = [
             row["facts"]
             for row in listings_with_facts

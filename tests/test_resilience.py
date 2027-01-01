@@ -111,13 +111,16 @@ def fake_scoring(monkeypatch):
 
 
 def _config(batch_size: int):
-    return type("Cfg", (), {"llm_batch_size": batch_size, "score_max_seconds": None})()
+    return type("Cfg", (), {
+        "llm_batch_size": batch_size, "score_max_seconds": None,
+        "sources": ["t"], "use_mock_fetcher": False, "listing_max_age_days": 30,
+    })()
 
 
 def test_failing_head_listing_does_not_block_queue(monkeypatch, fake_scoring):
     rows = _listings(3)
     monkeypatch.setattr(
-        scorer_mod.storage, "get_unscored_listings", lambda path, limit: rows[:limit]
+        scorer_mod.storage, "get_unscored_listings", lambda path, limit, **active: rows[:limit]
     )
 
     def extract(listing, path, strict=False):
@@ -137,7 +140,7 @@ def test_failing_head_listing_does_not_block_queue(monkeypatch, fake_scoring):
 def test_scorer_stops_at_batch_size(monkeypatch, fake_scoring):
     rows = _listings(5)
     monkeypatch.setattr(
-        scorer_mod.storage, "get_unscored_listings", lambda path, limit: rows[:limit]
+        scorer_mod.storage, "get_unscored_listings", lambda path, limit, **active: rows[:limit]
     )
     monkeypatch.setattr(scorer_mod, "extract", lambda listing, path, strict=False: {})
 

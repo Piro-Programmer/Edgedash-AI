@@ -57,7 +57,8 @@ if df.empty:
     st.caption("No jobs in the selected stages.")
     st.stop()
 
-st.caption("Edit a status or note directly in the table, tick **Remove** to stop tracking, then save.")
+st.caption("Edit a status or note directly in the table, tick **Remove** to stop tracking, then save. "
+           "Jobs from company career pages and [Himalayas](https://himalayas.app).")
 edited = st.data_editor(
     df,
     hide_index=True,

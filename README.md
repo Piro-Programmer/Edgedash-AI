@@ -10,7 +10,7 @@ EdgeDash is a scheduled agentic loop that fetches live job listings, scores them
 
 Every time you run a cycle:
 
-1. **Fetcher** — pulls live listings from job boards, filters by your keywords and city
+1. **Fetcher** — pulls live listings from company career feeds and job boards, filters by your skills and location
 2. **Scorer** — uses an LLM to extract structured facts from each description, then scores fit with deterministic Python (no model scores, no black-box numbers)
 3. **GapAnalyzer** — computes which skills are blocking your highest-scoring opportunities, weighted by listing quality
 4. **Snapshot** — writes a timestamped gap report to SQLite so you can track trends over time
@@ -124,6 +124,30 @@ use_mock_fetcher: true
 
 ---
 
+## Job sources
+
+| Source | Covers | Key needed |
+|---|---|---|
+| `greenhouse`, `lever`, `ashby` | Office and remote jobs from the employers listed under `company_feeds` | No |
+| `himalayas` | Remote jobs open to the target country | No |
+| `arbeitnow` | Mostly European jobs (off by default) | No |
+
+To add an employer, open its careers page. If the address is
+`boards.greenhouse.io/<board>`, `jobs.lever.co/<board>` or
+`jobs.ashbyhq.com/<board>`, add `<board>: 'Company name'` under that platform in
+`config.yaml`.
+
+`target_city` takes a city or a country. `'India'` matches every Indian city and
+remote jobs open to India.
+
+Only jobs posted within `listing_max_age_days` (30) from an enabled source are
+scored and shown, newest first. Older rows stay in the database.
+
+Himalayas asks for a visible link to himalayas.app wherever its jobs appear; the
+pages under `views/` include it.
+
+---
+
 ## Gap report example
 
 ```
@@ -166,7 +190,7 @@ Four components then compute the score in pure Python:
 |---|---|---|
 | `skill_match` | 0.45 | fraction of required skills you have; nice-to-have at ⅓ weight |
 | `seniority_fit` | 0.25 | band distance: exact=1.0, one off=0.6, two=0.25, three+=0.0 |
-| `location_fit` | 0.15 | remote=1.0, city match=1.0, unknown=0.5, elsewhere=0.1 |
+| `location_fit` | 0.15 | in the target place=1.0, remote and open to it=1.0, unknown=0.5, elsewhere=0.1 |
 | `recency` | 0.15 | linear decay from 1.0 today to 0.0 at 30 days |
 
 ---
@@ -183,8 +207,14 @@ edgedash/
     mock_fetcher.py   # offline development, no network
   sources/
     base.py           # Source protocol + SOURCES registry
-    arbeitnow.py      # Arbeitnow job board source
+    greenhouse.py     # employers on Greenhouse  (list: company_feeds in config.yaml)
+    lever.py          # employers on Lever
+    ashby.py          # employers on Ashby
+    himalayas.py      # remote jobs open to the target country
+    arbeitnow.py      # mostly European jobs, off by default
     http.py           # shared HTTP helper (timeout, retry, User-Agent)
+  active.py           # which listings are recent enough to score and show
+  places.py           # location matching (Pune is in India)
   config.py           # Config dataclass + load_config()
   llm.py              # single LLM gateway — complete_json()
   scoring.py          # deterministic score_listing() and build_reason()

@@ -39,8 +39,8 @@ except Exception as exc:
 
 if not scored:
     st.info(
-        "No analysed listings yet. The daily cycle extracts job details "
-        "in the background — check back after the next run."
+        f"No analysed jobs from the last {cfg.listing_max_age_days} days yet. The daily "
+        "cycle reads the newest ones first — check back after the next run."
     )
     st.stop()
 
@@ -76,8 +76,10 @@ with st.sidebar:
     # the min score still drives the KPI and the "strong match" highlight.
     score_range = st.slider("Score", 0, 100, (0, 100))
     companies = st.multiselect("Company", sorted(df["Company"].unique()))
-    days = st.select_slider("Posted within", options=[7, 14, 30, 60, 90, 365],
-                            value=365, format_func=lambda d: f"{d} days")
+    # Older listings are never loaded, so the longest option is the age limit.
+    max_age = cfg.listing_max_age_days
+    days = st.select_slider("Posted within", options=sorted({3, 7, 14, max_age}),
+                            value=max_age, format_func=lambda d: f"{d} days")
     remote_only = st.toggle("Remote only")
     hide_tracked = st.toggle("Hide jobs I'm tracking")
     search = st.text_input("Search title", placeholder="e.g. data, backend")
@@ -114,7 +116,8 @@ tab_matches, tab_gaps, tab_market = st.tabs(["🎯 Top matches", "🧩 Skill gap
 # ---------------------------------------------------------------------------
 with tab_matches:
     st.caption(f"{len(view)} of {len(df)} listings match your filters. "
-               "Select rows to track them or see the score breakdown.")
+               "Select rows to track them or see the score breakdown. "
+               "Jobs from company career pages and [Himalayas](https://himalayas.app).")
     shown = view.reset_index(drop=True)
     event = st.dataframe(
         shown.drop(columns=["id", "Remote"]),

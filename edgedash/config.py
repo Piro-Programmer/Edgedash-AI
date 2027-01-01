@@ -31,6 +31,8 @@ _DEFAULTS: dict = {
     "db_path": "edgedash.db",
     "min_fit_score": 50,
     "sources": ["arbeitnow"],
+    "company_feeds": {},
+    "listing_max_age_days": 30,
     "use_mock_fetcher": False,
     "llm_provider": "gemini",
     "llm_model": "gemini-3.5-flash",
@@ -68,6 +70,9 @@ class Config:
     db_path: str
     min_fit_score: int
     sources: list[str] = field(default_factory=lambda: ["arbeitnow"])
+    # hiring platform -> {board name on that platform: company display name}
+    company_feeds: dict[str, dict[str, str]] = field(default_factory=dict)
+    listing_max_age_days: int = 30
     use_mock_fetcher: bool = False
     llm_provider: str = _DEFAULTS["llm_provider"]
     # Read from _DEFAULTS so the dataclass default cannot drift away from the
@@ -125,6 +130,8 @@ def load_config(repo_root: Path | None = None) -> Config:
         db_path=str(data["db_path"]),
         min_fit_score=_as_int(data["min_fit_score"], "min_fit_score"),
         sources=_as_str_list(data["sources"], "sources"),
+        company_feeds=_as_feeds(data["company_feeds"]),
+        listing_max_age_days=_as_int(data["listing_max_age_days"], "listing_max_age_days"),
         use_mock_fetcher=bool(data["use_mock_fetcher"]),
         llm_provider=str(data["llm_provider"]),
         llm_model=str(data["llm_model"]),
@@ -180,6 +187,14 @@ def _as_int(value: object, field_name: str) -> int:
             f"config.yaml: '{field_name}' must be an integer, "
             f"got '{value}'."
         ) from exc
+
+
+def _as_feeds(value: object) -> dict[str, dict[str, str]]:
+    if not isinstance(value, dict):
+        raise ValueError(
+            f"config.yaml: 'company_feeds' must be a mapping, got {type(value).__name__}."
+        )
+    return {str(k): _as_str_dict(v or {}, f"company_feeds.{k}") for k, v in value.items()}
 
 
 def _as_str_dict(value: object, field_name: str) -> dict[str, str]:
