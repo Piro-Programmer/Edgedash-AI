@@ -15,6 +15,9 @@ build/
 # Database
 *.db
 
+# Logs - run output can contain connection details
+*.log
+
 # IDE
 .vscode/
 .idea/

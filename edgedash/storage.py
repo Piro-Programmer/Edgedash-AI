@@ -1028,9 +1028,8 @@ if __name__ == "__main__":
         
     if "--check" in sys.argv:
         print(f"Backend active : {'Postgres' if _POSTGRES_URL else 'SQLite'}")
-        if _POSTGRES_URL:
-            print(f"Connection URL : {_POSTGRES_URL}")
-        else:
+        # Never print DATABASE_URL here: it contains the password.
+        if not _POSTGRES_URL:
             print(f"Database File  : {DB}")
             
         try:
